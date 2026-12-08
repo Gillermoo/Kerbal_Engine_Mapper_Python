@@ -143,12 +143,13 @@ def solve_config(cfg, pl, dv, twr_req, asl_or_vac, struct_frac, n_mt=600):
     return out[0] if scalar else out
 
 
-def solve_family(configs, pl, dv, twr_req, asl_or_vac, struct_frac_fn):
+def solve_family(configs, pl, dv, twr_req, asl_or_vac, struct_frac_fn, progress=None):
     """
     Best (minimum liftoff mass) rocket of a family on a (dv, pl) grid.
 
     Returns (min_mass, best_idx) with shapes (len(dv), len(pl)) (with a leading len(twr_req)
     axis when twr_req is an array); best_idx = -1 where nothing in the family is feasible.
+    progress, if given, is called with the fraction of configurations done.
     """
     pl = np.atleast_1d(pl)
     shape = (len(dv), len(pl)) if np.ndim(twr_req) == 0 else (len(twr_req), len(dv), len(pl))
@@ -159,4 +160,6 @@ def solve_family(configs, pl, dv, twr_req, asl_or_vac, struct_frac_fn):
         better = m0 < best
         best[better] = m0[better]
         best_idx[better] = i
+        if progress and (i % 50 == 0 or i == len(configs) - 1):
+            progress((i + 1) / len(configs))
     return best, best_idx

@@ -2,7 +2,6 @@ from Stages.LinearStage import LinearStage as LS
 from Stages.LinearStage import LinearStageKSP2 as LS2
 from Stages.RocketStage import RocketStage
 import time
-from utils import rand_cmap
 
 
 def main():

@@ -2,10 +2,8 @@ import numpy as np
 from FuelTank import FuelTank
 from Fuels import Fuels
 from Engine import Engine, KSP2_Engine
-from utils import get_allow_engines, rand_cmap, get_allow_engines_KSP2
-from sklearn.neighbors import NearestNeighbors
-from matplotlib import pyplot as plt
-from matplotlib.colors import ListedColormap
+from utils import get_allow_engines, get_allow_engines_KSP2
+from plotting import plot_config_map
 
 
 class RocketStage:
@@ -63,7 +61,7 @@ class RocketStage:
         is_radial = [eng.is_radial for eng in engines]
         is_radial = np.tile(is_radial, max_eng_quant)
 
-        num_engines[np.where(is_radial & num_engines == 1)] = 2
+        num_engines[is_radial & (num_engines == 1)] = 2   # radial engines come in pairs
 
         if asl_or_vac == 'asl':
             isp = np.array([eng.isp_asl for eng in engines])
@@ -187,36 +185,9 @@ class RocketStage:
         return dv_array, pl_array, m100_array
 
     @classmethod
-    def plotDVPLDiagram(cls, min_tot_idx, all_engines, all_quant_engines, pl, dv, filename, condition, twr_req):
-        max_eng_num = np.max(min_tot_idx)
-        cmap = rand_cmap(max_eng_num, type='bright', first_color_black=False, last_color_black=False, verbose=False)
-        plt.figure(figsize=(10, 10))
-        DVDV, PLPL = np.meshgrid(dv, pl)
-        plt.pcolormesh(DVDV, PLPL, min_tot_idx.transpose(), cmap=cmap)
-        plt.yscale("log")
-        def location_converter(point, dv, pl):
-            transposed = [point[0, 0, 0], point[0, 0, 1]]
-            transposed[0] = dv[transposed[0]]
-            transposed[1] = pl[transposed[1]]
-            return transposed
-
-        for unique_id in np.unique(min_tot_idx):
-            if unique_id == -1:
-                continue
-            #Find Centroid of the set of datapoints
-            points = np.argwhere(min_tot_idx == unique_id)
-            center = np.mean(points, axis=0)
-            nbrs = NearestNeighbors(n_neighbors=1, algorithm='ball_tree').fit(points)
-            nearest_idx = nbrs.kneighbors([center])
-            nearest = location_converter(points[nearest_idx[1], :], dv, pl)
-            plt.scatter(nearest[0], nearest[1], 20, color=cmap(unique_id / max_eng_num), edgecolors='k')
-            plt.text(nearest[0], nearest[1], u"\u2190 " + str(all_quant_engines[unique_id]) + " " + all_engines[unique_id],
-                     rotation=30, rotation_mode='anchor')
-        plt.grid(which='both')
-        plt.xlabel('Delta-V (m/s)')
-        plt.ylabel('Payload (Metric Tons)')
-        plt.title(condition + ' @ TWR: ' + str(twr_req))
-        plt.savefig("plots/" + filename)
-
-
-
+    def plotDVPLDiagram(cls, min_tot_idx, all_engines, all_quant_engines, pl, dv, filename, condition, twr_req,
+                        min_type='mass'):
+        """Saves the map of the best engine option for every (delta-v, payload) point to plots/<filename>."""
+        labels = [f'{q}x {e}' for q, e in zip(all_quant_engines, all_engines)]
+        title = f'Single stage: lowest {min_type} rocket, {condition} @ TWR {twr_req}'
+        return plot_config_map(min_tot_idx, labels, all_engines, pl, dv, title, filename)

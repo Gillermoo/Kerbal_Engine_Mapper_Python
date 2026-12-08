@@ -104,8 +104,9 @@ class FuelTank:
         """
         fuels_lst = ['LF', 'LFOX', 'Xenon']
         if fuel_type in fuels_lst:
-            idx = np.searchsorted(getattr(self, fuel_type)['total_fuel_capacity'], total_fuel_capacity)
-            bounded_idx = np.min((idx, np.full_like(idx, len(getattr(self, fuel_type)['total_fuel_capacity'])-1)))
+            capacity = getattr(self, fuel_type)['total_fuel_capacity']
+            idx = np.searchsorted(capacity, np.nan_to_num(total_fuel_capacity, nan=0.0))
+            bounded_idx = np.minimum(idx, len(capacity) - 1)
             return getattr(self, fuel_type)['cost_per_ton_structure'][bounded_idx]
         if fuel_type == 'SolidFuel':
             return 0
