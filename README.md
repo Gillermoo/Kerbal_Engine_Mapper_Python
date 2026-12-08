@@ -5,7 +5,7 @@ The tool also has a Rocket Stage Planner that allows you to plan stages of a roc
 The optimizer finds all best cost and best mass options and constructs a pareto frontier of best case rockets.
 It then uses the masses of those rockets to determine the best one to be used on the next stage.
 
-![Best single-stage engine for every delta-v and payload](plots/KSP1vacbig.png)
+![Best single-stage engine for every delta-v and payload](plots/Linear_vac_TWR1.3.png)
 
 ## Setup
 
