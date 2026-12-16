@@ -57,13 +57,15 @@ class StageSpec:
     def describe(self):
         if self.kind == 'Payload':
             return f'Payload {self.payload:g} t'
-        s = f'{self.kind}: {self.dv:g} m/s {self.cond}, TWR {self.twr:g}'
+        kind = 'Single stage' if self.kind == 'Linear' else self.kind
+        s = f'{kind}: {self.dv:g} m/s {self.cond}, TWR {self.twr:g}'
         if self.kind == 'Linear':
-            s += f', <={self.max_engines} eng'
+            s += f', up to {self.max_engines} engines'
         elif self.kind == 'Sausage':
-            s += f', <={self.max_engines} eng, <={self.max_tanks} tanks'
+            s += f', up to {self.max_engines} engines, {self.max_tanks} drop tanks'
         else:
-            s += f', core<={self.max_engines}, <={self.max_booster}/bstr, <={self.max_pairs} pr'
+            s += (f', up to {self.max_engines} core, {self.max_booster} per booster, '
+                  f'{self.max_pairs} booster pairs')
         return s
 
     def limits(self):
@@ -143,7 +145,7 @@ def _stage_options(spec, classes, payloads):
         out = []
         for pl in payloads:
             stages = classes['Linear'].optimize_point(pl, spec.dv, spec.max_engines, spec.cond, spec.twr, 'cost')
-            out.append([PlannedStage('Linear', f'{s.num_engines}x {s.engine}', spec.dv, s.mass - pl,
+            out.append([PlannedStage('Linear', f'{s.num_engines} × {s.engine}', spec.dv, s.mass - pl,
                                      float(s.cost), float(s.fuel), engines=int(s.num_engines)) for s in stages])
         return out
     cls = classes[spec.kind]

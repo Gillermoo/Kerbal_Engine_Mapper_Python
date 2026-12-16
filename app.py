@@ -18,6 +18,7 @@ import sys
 import queue
 import threading
 import traceback
+import textwrap
 
 # Data files are read with relative paths, so run from the repository folder
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -558,14 +559,15 @@ class EngineMapperApp:
                 mtot, costs, _, names, quant = classes['Linear'].solve_grid(pl, dv, p['max_eng'], p['cond'], p['twr'])
                 values = mtot if p['opt'] == 'mass' else costs
                 idx = classes['Linear'].best_index(values)
-                labels = [f'{q}x {n}' for q, n in zip(quant, names)]
+                labels = [f'{q} × {n}' for q, n in zip(quant, names)]
                 prog(1.0)
                 safe = np.maximum(idx, 0)[..., None]
-                return dict(p=p, pl=pl, dv=dv, idx=idx, labels=labels, names=list(names),
+                return dict(p=p, pl=pl, dv=dv, idx=idx, labels=labels, chart_labels=[str(q) for q in quant], names=list(names),
                             sizes=np.asarray(quant, dtype=float),
                             mass=np.take_along_axis(mtot, safe, 2)[..., 0], cost=np.take_along_axis(costs, safe, 2)[..., 0])
             best, idx, cfgs = family(p['arch'], pl, dv, p['twr'], 0, 1)
             return dict(p=p, pl=pl, dv=dv, idx=idx, labels=[c.label for c in cfgs],
+                        chart_labels=[c.chart_label or c.label for c in cfgs],
                         names=[c.engine.name for c in cfgs], sizes=[P.config_size(c) for c in cfgs], mass=best)
 
         if p['type'] == PLOT_TYPES[3]:
@@ -594,8 +596,9 @@ class EngineMapperApp:
         ax = self.fig.add_subplot(111)
         if p['type'] == PLOT_TYPES[0]:
             what = 'cheapest' if (p['arch'] == 'Single stage' and p['opt'] == 'cost') else 'lightest'
-            P.draw_config_map(ax, r['idx'], r['labels'], r['names'], r['pl'], r['dv'],
-                              f"{p['arch']} · {what} rocket · {cond} · TWR ≥ {p['twr']:g}", sizes=r['sizes'])
+            P.draw_config_map(ax, r['idx'], r.get('chart_labels', r['labels']), r['names'], r['pl'], r['dv'],
+                              f"{p['arch']} · {what} rocket · {cond} · TWR ≥ {p['twr']:g}", sizes=r['sizes'],
+                              key=P.MAP_KEYS['Linear' if p['arch'] == 'Single stage' else p['arch']])
         elif p['type'] == PLOT_TYPES[1]:
             P.draw_winner_map(ax, r['dv'], r['pl'], {'Single stage': r['res']['Linear'], 'Sausage': r['res']['Sausage'],
                                                       'Asparagus': r['res']['Asparagus']},
@@ -786,9 +789,10 @@ class EngineMapperApp:
         ttk.Button(b, text='Clear', style='Ghost.TButton', command=self._clear_stages).grid(row=0, column=2, sticky='ew')
         f.row += 1
         f.section('Rocket, top to bottom')
-        self.stage_list = tk.Listbox(left, height=7, width=40, activestyle='none', bg=FIELD, fg=TEXT,
-                                     selectbackground=HOVER, selectforeground=TEXT, highlightthickness=0, bd=0,
-                                     font=self.fonts['small'], relief='flat')
+        self.stage_list = tk.Text(left, height=8, width=44, wrap='word', bg=FIELD, fg=TEXT, highlightthickness=0,
+                                  bd=0, relief='flat', font=self.fonts['small'], padx=8, pady=6, cursor='arrow',
+                                  spacing1=2, spacing3=4, state='disabled')
+        self.stage_list.tag_configure('kind', foreground=ACCENT)
         self.stage_list.grid(row=f.row, column=0, columnspan=3, sticky='ew')
         f.row += 1
         f.section('Optimize')
@@ -820,7 +824,7 @@ class EngineMapperApp:
         table_card.pack(fill='x', pady=12)
         cols = ('stage', 'type', 'config', 'dv', 'mass', 'total', 'fuel', 'cost')
         heads = ('#', 'TYPE', 'CONFIGURATION', 'Δv', 'MASS (t)', 'IGNITION (t)', 'FUEL', 'COST')
-        widths = (34, 78, 200, 62, 78, 92, 62, 70)
+        widths = (26, 80, 290, 52, 62, 80, 52, 58)
         self.table = ttk.Treeview(table_card, columns=cols, show='headings', height=5)
         for c, h, w in zip(cols, heads, widths):
             self.table.heading(c, text=h, anchor='w' if c in ('type', 'config') else 'e')
@@ -860,7 +864,7 @@ class EngineMapperApp:
             messagebox.showerror('Input error', str(exc))
             return
         self.specs.append(spec)
-        self.stage_list.insert('end', '  ' + spec.describe().replace('Linear', 'Single'))
+        self._render_stages()
         if k == 'Payload':
             self.sf.vars['kind'].set('Single')
             self._stage_enable()
@@ -868,11 +872,20 @@ class EngineMapperApp:
     def _remove_stage(self):
         if self.specs:
             self.specs.pop()
-            self.stage_list.delete('end')
+            self._render_stages()
 
     def _clear_stages(self):
         self.specs = []
-        self.stage_list.delete(0, 'end')
+        self._render_stages()
+
+    def _render_stages(self):
+        self.stage_list.configure(state='normal')
+        self.stage_list.delete('1.0', 'end')
+        for k, spec in enumerate(self.specs):
+            head, _, rest = spec.describe().partition(':')
+            self.stage_list.insert('end', f'{k + 1}. ' + head, 'kind')
+            self.stage_list.insert('end', (':' + rest if rest else '') + '\n')
+        self.stage_list.configure(state='disabled')
 
     def _run_plan(self):
         if len(self.specs) < 2:
@@ -998,7 +1011,7 @@ class EngineMapperApp:
                                           (cx - 0.14, y0 - 0.18)], closed=True, facecolor='#8f98a8',
                                          edgecolor='none'))
                 kind = 'Single' if s.kind == 'Linear' else s.kind
-                label = f'{kind} · {s.stage_mass:,.1f} t\n{s.configuration}'
+                label = f'{kind} · {s.stage_mass:,.1f} t\n' + '\n'.join(textwrap.wrap(s.configuration, 26))
             ax.text(2.0, top - h / 2, label, va='center', ha='left', fontsize=8, color=TEXT if k else MUTED,
                     linespacing=1.4)
         ax.set_xlim(-1.9, 6.4)

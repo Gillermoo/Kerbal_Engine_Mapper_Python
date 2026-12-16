@@ -1,6 +1,6 @@
 from Stages.RocketStage import RocketStage
 from Stages import DropStaging
-from plotting import plot_config_map, config_size
+from plotting import plot_config_map, config_size, MAP_KEYS
 import numpy as np
 
 
@@ -97,9 +97,9 @@ class DropStagingStage(RocketStage):
         best, idx, configs = cls.solve_grid(pl, dv, asl_or_vac, TWR_req, **limits)
         if plot:
             filename = filename or f'{cls.family}_{asl_or_vac}_TWR{TWR_req}.png'
-            plot_config_map(idx, [c.label for c in configs], [c.engine.name for c in configs], pl, dv,
+            plot_config_map(idx, [c.chart_label or c.label for c in configs], [c.engine.name for c in configs], pl, dv,
                             f'{cls.family} staging: lightest rocket, {asl_or_vac} @ TWR {TWR_req}', filename,
-                            sizes=[config_size(c) for c in configs])
+                            sizes=[config_size(c) for c in configs], key=MAP_KEYS[cls.family])
         return best, idx, configs
 
 

@@ -41,23 +41,30 @@ class Config:
     n: np.ndarray        # engines running per phase
     u: np.ndarray        # tank blocks attached at phase start
     b: np.ndarray        # tank blocks burned (then dropped) in phase
-    label: str
+    label: str           # one line, for tables and readouts
+    chart_label: str = ''  # short code for labelling map regions, explained by plotting.MAP_KEYS
 
     @property
     def liftoff_engines(self):
         return int(self.n[0])
 
 
+def engine_label(n, name):
+    """'4 × Dart'"""
+    return f'{n} × {name}'
+
+
 def linear_config(eng, n_eng):
     return Config('Linear', eng, np.array([n_eng]), np.array([1]), np.array([1]),
-                  f'{n_eng}x {eng.name}')
+                  engine_label(n_eng, eng.name), f'{n_eng}')
 
 
 def sausage_config(eng, n_eng, k):
     n = np.full(k, n_eng)
     u = np.arange(k, 0, -1)
     b = np.ones(k, dtype=int)
-    return Config('Sausage', eng, n, u, b, f'{n_eng}x {eng.name}, {k} tanks')
+    return Config('Sausage', eng, n, u, b, f'{engine_label(n_eng, eng.name)} · {k} drop tanks',
+                  f'{n_eng}·{k}')
 
 
 def asparagus_config(eng, n_core, n_booster, s):
@@ -65,8 +72,11 @@ def asparagus_config(eng, n_core, n_booster, s):
     n = n_core + 2 * q * n_booster
     u = 2 * q + 1
     b = np.where(q > 0, 2, 1)
+    pairs = f'{s} booster pair{"s" if s > 1 else ""}'
+    total = n_core + 2 * s * n_booster
     return Config('Asparagus', eng, n, u, b,
-                  f'c:{n_core}x + {s}pr of {n_booster}x {eng.name}')
+                  f'{n_core} core + {pairs} of {n_booster} {eng.name} ({total} engines)',
+                  f'{n_core}+{s}×{n_booster}')
 
 
 def _allowed_counts(eng, max_n):

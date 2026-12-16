@@ -18,7 +18,7 @@ from matplotlib import pyplot as plt
 
 from Stages.AsparagusStage import AsparagusStage
 from Stages.SausageStage import SausageStage, LinearDropStage
-from plotting import (plot_config_map, config_size, draw_winner_map, draw_saving_map, saving_pct, save_fig,
+from plotting import (plot_config_map, config_size, MAP_KEYS, draw_winner_map, draw_saving_map, saving_pct, save_fig,
                       SAVING_LABEL, INK)
 
 # Search limits.  Sausage/linear may use as many engines as the biggest asparagus lifts off with.
@@ -47,9 +47,9 @@ def config_maps(cond, twr):
     pl, dv = grids()
     for fam in CLASSES:
         _, idx, cfgs = solve(fam, pl, dv, cond, twr)
-        plot_config_map(idx, [c.label for c in cfgs], [c.engine.name for c in cfgs], pl, dv,
+        plot_config_map(idx, [c.chart_label or c.label for c in cfgs], [c.engine.name for c in cfgs], pl, dv,
                         f'{DISPLAY[fam]}: lightest rocket, {cond} @ min TWR {twr}', f'{fam}_{cond}_TWR{twr}.png',
-                        sizes=[config_size(c) for c in cfgs])
+                        sizes=[config_size(c) for c in cfgs], key=MAP_KEYS[fam])
 
 
 def winner_map(cond, twrs=(0.3, 0.8, 1.3, 2.0)):

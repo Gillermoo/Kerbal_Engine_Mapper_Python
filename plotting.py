@@ -131,15 +131,23 @@ def config_colors(best_idx, engine_names, sizes=None):
     return colors, colored, has_other
 
 
+# Legend for the short region codes that draw_config_map writes on the maps, by staging family
+MAP_KEYS = {
+    'Linear': 'Labels: number of engines',
+    'Sausage': 'Labels: engines · drop tanks   (4·3 = 4 engines, 3 tanks dropped one at a time)',
+    'Asparagus': 'Labels: core engines + booster pairs × engines per booster   (2+3×1 = 2 core, 3 pairs of 1, 8 engines)',
+}
+
+
 def draw_config_map(ax, best_idx, labels, engine_names, pl, dv, title='', label_min_frac=0.004, max_labels=30,
-                    sizes=None):
+                    sizes=None, key=''):
     """
     Delta-v (x) vs payload (y, log) map of the best rocket in each cell.
 
     best_idx[i_dv, i_pl] indexes into labels / engine_names (-1 = infeasible).  The hue of a region is
     its engine and the shade its configuration: with sizes (one number per configuration, e.g. engines at
     liftoff) darker means bigger, otherwise darker means used for bigger payloads.  Every region big
-    enough gets its label.
+    enough gets its label (keep them short and explain them with key, drawn above the plot).
     """
     colors, colored, has_other = config_colors(best_idx, engine_names, sizes)
     ids = sorted(colors)
@@ -151,27 +159,37 @@ def draw_config_map(ax, best_idx, labels, engine_names, pl, dv, title='', label_
     DV, PL = np.meshgrid(dv, pl, indexing='ij')
     ax.pcolormesh(DV, PL, grid, cmap=cmap, vmin=-0.5, vmax=len(ids) + 0.5, shading='nearest', rasterized=True)
 
-    # Label the largest regions at the cell closest to their centroid
+    # Label the largest regions at the cell closest to their centroid, skipping labels that would collide
     valid = best_idx >= 0
     ids, counts = np.unique(best_idx[valid], return_counts=True)
     order = np.argsort(-counts)
-    for cid, n in zip(ids[order][:max_labels], counts[order][:max_labels]):
-        if n < label_min_frac * best_idx.size:
+    placed = []
+    for cid, n in zip(ids[order], counts[order]):
+        if n < label_min_frac * best_idx.size or len(placed) >= max_labels:
             break
         pts = np.argwhere(best_idx == cid)
         c = pts.mean(axis=0)
         p = pts[np.argmin(((pts - c) ** 2).sum(axis=1))]
+        fx, fy = p[0] / max(len(dv) - 1, 1), p[1] / max(len(pl) - 1, 1)    # position as axes fraction
+        lines = labels[cid].count('\n') + 1
+        if any(abs(fx - x) < 0.1 and abs(fy - y) < 0.03 * (lines + l) for x, y, l in placed):
+            continue
+        placed.append((fx, fy, lines))
+        right = fx > 0.72
         ax.plot(dv[p[0]], pl[p[1]], 'o', ms=3, color=INK, mec=SURFACE, mew=0.6)
-        ax.text(dv[p[0]], pl[p[1]], ' ' + labels[cid], fontsize=7, color=INK, rotation=20,
-                rotation_mode='anchor', clip_on=True,
-                path_effects=[patheffects.withStroke(linewidth=2, foreground=SURFACE, alpha=0.7)])
+        ax.text(dv[p[0]], pl[p[1]], (labels[cid] + ' ') if right else (' ' + labels[cid]), fontsize=7.5, color=INK,
+                ha='right' if right else 'left', va='center', linespacing=1.15, clip_on=True,
+                path_effects=[patheffects.withStroke(linewidth=1.6, foreground=SURFACE, alpha=0.6)])
 
     ax.set_yscale('log')
     ax.set_xlim(dv[0], dv[-1])
     ax.set_ylim(pl[0], pl[-1])
     ax.set_xlabel('Delta-V (m/s)')
     ax.set_ylabel('Payload (t)')
-    ax.set_title(title, loc='left')
+    ax.set_title(title, loc='left', pad=20 if key else None)
+    if key:
+        ax.text(0, 1.012, key + '   ·   colour = engine', transform=ax.transAxes, fontsize=8, color=INK2,
+                ha='left', va='bottom')
     style_axes(ax)
     handles = [Patch(color=CATEGORICAL[k], label=n) for k, n in enumerate(colored)]
     if has_other:
@@ -189,10 +207,10 @@ def config_size(cfg):
     return cfg.n[0] + 0.01 * len(cfg.n)
 
 
-def plot_config_map(best_idx, labels, engine_names, pl, dv, title, filename, sizes=None):
+def plot_config_map(best_idx, labels, engine_names, pl, dv, title, filename, sizes=None, key=''):
     """draw_config_map into its own figure, saved as plots/<filename>."""
     fig, ax = plt.subplots(figsize=(12, 9))
-    draw_config_map(ax, best_idx, labels, engine_names, pl, dv, title, sizes=sizes)
+    draw_config_map(ax, best_idx, labels, engine_names, pl, dv, title, sizes=sizes, key=key)
     fig.tight_layout()
     path = save_fig(fig, filename)
     plt.close(fig)
