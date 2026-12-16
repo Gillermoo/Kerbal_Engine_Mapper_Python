@@ -13,17 +13,45 @@ from matplotlib.colors import ListedColormap, LinearSegmentedColormap
 from matplotlib.patches import Patch
 from matplotlib.collections import LineCollection
 
-CATEGORICAL = ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17', '#6a4ce2']
-OTHER = '#b0b0b0'
-INFEASIBLE = '#f3f3f3'
-INK = '#191919'
-INK2 = '#666666'
-GRID = '#e7e7e7'
-AXIS = '#c2c2c2'
+import matplotlib
+from matplotlib import patheffects
 
-FAMILY_COLOR = {'Single stage': '#257de0', 'Sausage': '#f47230', 'Asparagus': '#00b894'}
-DIVERGING = LinearSegmentedColormap.from_list(
-    'asp_saus', ['#8f1d1e', '#ec4647', '#f5a3a3', '#efefef', '#84b9f3', '#257de0', '#0e3d7e'])
+THEMES = {
+    'light': dict(
+        CATEGORICAL=['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17', '#6a4ce2'],
+        OTHER='#b0b0b0', INFEASIBLE='#f3f3f3', INK='#191919', INK2='#666666', GRID='#e7e7e7',
+        AXIS='#c2c2c2', SURFACE='#ffffff',
+        DIVERGING=['#8f1d1e', '#ec4647', '#f5a3a3', '#efefef', '#84b9f3', '#257de0', '#0e3d7e']),
+    'dark': dict(
+        CATEGORICAL=['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#0aac23', '#9887ef'],
+        OTHER='#5d6474', INFEASIBLE='#1e2431', INK='#e8ecf2', INK2='#9aa3b2', GRID='#242b3a',
+        AXIS='#3a4254', SURFACE='#161b26',
+        DIVERGING=['#f19a9a', '#eb6263', '#a8393a', '#3a3f4a', '#1b64be', '#338ced', '#9dc8f7']),
+}
+
+CATEGORICAL = OTHER = INFEASIBLE = INK = INK2 = GRID = AXIS = SURFACE = None
+FAMILY_COLOR = {}
+DIVERGING = None
+THEME = 'light'
+
+
+def use_theme(name='light'):
+    """Switch every chart drawn afterwards to the 'light' or 'dark' theme (also sets matplotlib rcParams)."""
+    global CATEGORICAL, OTHER, INFEASIBLE, INK, INK2, GRID, AXIS, SURFACE, FAMILY_COLOR, DIVERGING, THEME
+    t = THEMES[name]
+    THEME = name
+    CATEGORICAL, OTHER, INFEASIBLE = t['CATEGORICAL'], t['OTHER'], t['INFEASIBLE']
+    INK, INK2, GRID, AXIS, SURFACE = t['INK'], t['INK2'], t['GRID'], t['AXIS'], t['SURFACE']
+    FAMILY_COLOR = {'Single stage': CATEGORICAL[0], 'Sausage': CATEGORICAL[1], 'Asparagus': CATEGORICAL[2]}
+    DIVERGING = LinearSegmentedColormap.from_list('asp_saus_' + name, t['DIVERGING'])
+    matplotlib.rcParams.update({
+        'figure.facecolor': SURFACE, 'axes.facecolor': SURFACE, 'savefig.facecolor': SURFACE,
+        'text.color': INK, 'axes.labelcolor': INK2, 'xtick.color': INK2, 'ytick.color': INK2,
+        'axes.edgecolor': AXIS, 'hatch.color': INK2, 'legend.labelcolor': INK2,
+    })
+
+
+use_theme('light')
 
 PLOT_DIR = 'plots'
 
@@ -103,9 +131,10 @@ def draw_config_map(ax, best_idx, labels, engine_names, pl, dv, title='', label_
         pts = np.argwhere(best_idx == cid)
         c = pts.mean(axis=0)
         p = pts[np.argmin(((pts - c) ** 2).sum(axis=1))]
-        ax.plot(dv[p[0]], pl[p[1]], 'o', ms=3, color=INK)
+        ax.plot(dv[p[0]], pl[p[1]], 'o', ms=3, color=INK, mec=SURFACE, mew=0.6)
         ax.text(dv[p[0]], pl[p[1]], ' ' + labels[cid], fontsize=7, color=INK, rotation=20,
-                rotation_mode='anchor', clip_on=True)
+                rotation_mode='anchor', clip_on=True,
+                path_effects=[patheffects.withStroke(linewidth=2, foreground=SURFACE, alpha=0.7)])
 
     ax.set_yscale('log')
     ax.set_xlim(dv[0], dv[-1])
@@ -170,7 +199,7 @@ def draw_winner_map(ax, dv, pl, masses, title='', contour_saving=True):
         others = np.min(np.stack([masses[n] for n in names if n != 'Asparagus']), axis=0)
         sv = saving_pct(masses['Asparagus'], others)
         if np.isfinite(sv).any():
-            cs = ax.contour(DV, PL, sv, levels=[-10, -5, 0, 5, 10, 20, 30], colors=INK, linewidths=0.7)
+            cs = ax.contour(DV, PL, sv, levels=[-10, 0, 10, 20, 30], colors=INK, linewidths=0.6, alpha=0.6)
             ax.clabel(cs, fmt='%+d%%', fontsize=7)
     ax.set_yscale('log')
     ax.set_xlabel('Delta-V (m/s)')
@@ -179,7 +208,7 @@ def draw_winner_map(ax, dv, pl, masses, title='', contour_saving=True):
     style_axes(ax)
     handles = [Patch(color=FAMILY_COLOR[n], label=n) for n in names] + \
               [Patch(facecolor=INFEASIBLE, edgecolor=AXIS, label='Infeasible')]
-    ax.legend(handles=handles, loc='upper right', fontsize=8, frameon=True)
+    ax.legend(handles=handles, loc='upper left', bbox_to_anchor=(1.01, 1), fontsize=8, frameon=False)
 
 
 def draw_saving_map(ax, x, y, saving, xlabel, ylabel, title='', log_y=False, limit=30):

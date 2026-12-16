@@ -59,7 +59,7 @@ def winner_map(cond, twrs=(0.3, 0.8, 1.3, 2.0)):
     fig, axes = plt.subplots(2, 2, figsize=(14, 11), sharex=True, sharey=True)
     for t, ax in enumerate(axes.ravel()):
         draw_winner_map(ax, dv, pl, {DISPLAY[f]: res[f][t] for f in CLASSES}, f'min TWR {tw[t]}')
-        if t:
+        if t != 1:   # one legend, to the right of the top-right panel
             ax.get_legend().remove()
         if t < 2:
             ax.set_xlabel('')

@@ -82,6 +82,9 @@ class PlannedStage:
     stage_mass: float
     cost: float
     fuel: float
+    engines: int = 0      # engines at ignition
+    tanks: int = 1        # tank blocks (sausage)
+    pairs: int = 0        # side booster pairs (asparagus)
 
 
 @dataclass
@@ -141,7 +144,7 @@ def _stage_options(spec, classes, payloads):
         for pl in payloads:
             stages = classes['Linear'].optimize_point(pl, spec.dv, spec.max_engines, spec.cond, spec.twr, 'cost')
             out.append([PlannedStage('Linear', f'{s.num_engines}x {s.engine}', spec.dv, s.mass - pl,
-                                     float(s.cost), float(s.fuel)) for s in stages])
+                                     float(s.cost), float(s.fuel), engines=int(s.num_engines)) for s in stages])
         return out
     cls = classes[spec.kind]
     cands = cls.candidates(np.array(payloads), spec.dv, spec.cond, spec.twr, **spec.limits())
@@ -152,9 +155,15 @@ def _stage_options(spec, classes, payloads):
             continue
         pts = np.array([[c[1], c[0]] for c in per_pl])
         front = pareto(pts, [-1, -1])
-        out.append([PlannedStage(spec.kind, per_pl[i][3].label, spec.dv, per_pl[i][0], per_pl[i][1], per_pl[i][2])
-                    for i in front])
+        out.append([_drop_stage(spec, *per_pl[i]) for i in front])
     return out
+
+
+def _drop_stage(spec, mass, cost, fuel, cfg):
+    pairs = len(cfg.n) - 1 if cfg.family == 'Asparagus' else 0
+    tanks = len(cfg.u) if cfg.family == 'Sausage' else 1
+    return PlannedStage(spec.kind, cfg.label, spec.dv, mass, cost, fuel, engines=int(cfg.n[0]), tanks=tanks,
+                        pairs=pairs)
 
 
 def plan_rocket(specs, classes=None, max_keep=25, progress=None):

@@ -22,21 +22,24 @@ Run everything from the repository folder, because the data files are read from 
 python app.py
 ```
 
-This is the Python counterpart of the Matlab `GillermooKerbalEngineMapper.mlapp`, with the same three tabs:
+This is the Python counterpart of the Matlab `GillermooKerbalEngineMapper.mlapp`: a dark "mission control"
+window with three pages in the navigation rail, and KSP 1 / KSP 2 data selectable at the bottom of the rail.
 
 * **Engine Plotter**: delta-v vs payload maps of the best rocket for **single stage**, **sausage** or
   **asparagus** staging, plus three comparison plots (lightest architecture, asparagus vs sausage over
-  delta-v x payload, and over delta-v x TWR). Hover over a plot to read the rocket and its mass at that
-  point, and use the toolbar to zoom or save.
-* **Allowable Engines**: choose the engines the optimizers may use, for KSP 1 or KSP 2 data (switch with
-  *Game data* at the top).
+  delta-v x payload, and over delta-v x TWR). Hover over a chart to read the rocket and its mass at that
+  point; zoom, pan and save from the toolbar.
+* **Engines**: every engine as a chip with its mass, thrust and vacuum Isp, grouped by fuel type, to choose
+  what the optimizers may use.
 * **Rocket Planner**: add a payload, then the stages under it (single stage, sausage or asparagus, each
-  with its own delta-v, flight condition and TWR), and press *Run Optimizer*. The table shows the
-  lowest mass or lowest cost rocket. The chart shows the whole pareto front of cost vs mass, and you can click any
-  point to inspect that rocket.
+  with its own delta-v, flight condition and TWR), and press *Run optimizer*. You get stat tiles, a
+  stage table and a drawing of the rocket. The cost-vs-mass chart shows every best trade-off; click a point
+  to inspect that rocket.
 
-![Engine Plotter tab](docs/app_plotter.png)
-![Rocket Planner tab](docs/app_planner.png)
+![Engine Plotter](docs/app_plotter.png)
+![Asparagus vs sausage over delta-v and TWR](docs/app_compare.png)
+![Rocket Planner](docs/app_planner.png)
+![Engines](docs/app_engines.png)
 
 Calculations run in the background, so the window stays responsive. Single-stage maps take about a second.
 Sausage and asparagus maps take a few seconds at the default fineness and engine limits. Larger limits
