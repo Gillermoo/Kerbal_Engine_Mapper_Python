@@ -190,4 +190,5 @@ class RocketStage:
         """Saves the map of the best engine option for every (delta-v, payload) point to plots/<filename>."""
         labels = [f'{q}x {e}' for q, e in zip(all_quant_engines, all_engines)]
         title = f'Single stage: lowest {min_type} rocket, {condition} @ TWR {twr_req}'
-        return plot_config_map(min_tot_idx, labels, all_engines, pl, dv, title, filename)
+        return plot_config_map(min_tot_idx, labels, all_engines, pl, dv, title, filename,
+                               sizes=np.asarray(all_quant_engines, dtype=float))

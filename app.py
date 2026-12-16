@@ -562,10 +562,11 @@ class EngineMapperApp:
                 prog(1.0)
                 safe = np.maximum(idx, 0)[..., None]
                 return dict(p=p, pl=pl, dv=dv, idx=idx, labels=labels, names=list(names),
+                            sizes=np.asarray(quant, dtype=float),
                             mass=np.take_along_axis(mtot, safe, 2)[..., 0], cost=np.take_along_axis(costs, safe, 2)[..., 0])
             best, idx, cfgs = family(p['arch'], pl, dv, p['twr'], 0, 1)
             return dict(p=p, pl=pl, dv=dv, idx=idx, labels=[c.label for c in cfgs],
-                        names=[c.engine.name for c in cfgs], mass=best)
+                        names=[c.engine.name for c in cfgs], sizes=[P.config_size(c) for c in cfgs], mass=best)
 
         if p['type'] == PLOT_TYPES[3]:
             tw = np.linspace(0.1, p['sweep_twr'], p['span'])
@@ -594,7 +595,7 @@ class EngineMapperApp:
         if p['type'] == PLOT_TYPES[0]:
             what = 'cheapest' if (p['arch'] == 'Single stage' and p['opt'] == 'cost') else 'lightest'
             P.draw_config_map(ax, r['idx'], r['labels'], r['names'], r['pl'], r['dv'],
-                              f"{p['arch']} · {what} rocket · {cond} · TWR ≥ {p['twr']:g}")
+                              f"{p['arch']} · {what} rocket · {cond} · TWR ≥ {p['twr']:g}", sizes=r['sizes'])
         elif p['type'] == PLOT_TYPES[1]:
             P.draw_winner_map(ax, r['dv'], r['pl'], {'Single stage': r['res']['Linear'], 'Sausage': r['res']['Sausage'],
                                                       'Asparagus': r['res']['Asparagus']},

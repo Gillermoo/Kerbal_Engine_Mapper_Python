@@ -11,7 +11,6 @@ import numpy as np
 from matplotlib import pyplot as plt
 from matplotlib.colors import ListedColormap, LinearSegmentedColormap
 from matplotlib.patches import Patch
-from matplotlib.collections import LineCollection
 
 import matplotlib
 from matplotlib import patheffects
@@ -96,30 +95,61 @@ def engine_colors(best_idx, engine_names):
     return codes, colored, len(order) > len(colored)
 
 
-def draw_config_map(ax, best_idx, labels, engine_names, pl, dv, title='', label_min_frac=0.004, max_labels=30):
+def _shade(color, t):
+    """Lighten (t < 0, toward white) or darken (t > 0, toward black) a hex colour."""
+    rgb = np.array(matplotlib.colors.to_rgb(color))
+    rgb = rgb + (1 - rgb) * (-t) if t < 0 else rgb * (1 - t)
+    return tuple(np.clip(rgb, 0, 1))
+
+
+def config_colors(best_idx, engine_names, sizes=None):
+    """
+    A colour per configuration: the hue says which engine, the shade which configuration of it.
+    Within an engine, configurations are ordered by sizes[config] (e.g. engines at liftoff) when given,
+    otherwise by where they sit on the payload axis, and shaded from light (smallest) to dark (largest).
+
+    Returns (colors: dict config index -> rgb, coloured engine names, has_other).
+    """
+    codes, colored, has_other = engine_colors(best_idx, engine_names)
+    base = CATEGORICAL + [OTHER]
+    valid = best_idx >= 0
+    groups = {}
+    for cid in np.unique(best_idx[valid]):
+        cells = best_idx == cid
+        code = int(codes[cells][0])
+        centroid = np.argwhere(cells)[:, 1].mean()        # mean payload index
+        key = (sizes[cid], centroid) if sizes is not None else (centroid, 0)
+        groups.setdefault(code, []).append((key, cid))
+    light, dark = (0.5, 0.35) if THEME == 'dark' else (0.6, 0.3)
+    colors = {}
+    for code, members in groups.items():
+        members.sort()
+        n = len(members)
+        for r, (_, cid) in enumerate(members):
+            t = 0.0 if n == 1 else -light + (light + dark) * r / (n - 1)
+            colors[cid] = _shade(base[code], t)
+    return colors, colored, has_other
+
+
+def draw_config_map(ax, best_idx, labels, engine_names, pl, dv, title='', label_min_frac=0.004, max_labels=30,
+                    sizes=None):
     """
     Delta-v (x) vs payload (y, log) map of the best rocket in each cell.
 
-    best_idx[i_dv, i_pl] indexes into labels / engine_names (-1 = infeasible).  Regions are coloured
-    by engine, configuration boundaries (engine count, staging) are drawn as faint white lines and
-    every region big enough gets its label.
+    best_idx[i_dv, i_pl] indexes into labels / engine_names (-1 = infeasible).  The hue of a region is
+    its engine and the shade its configuration: with sizes (one number per configuration, e.g. engines at
+    liftoff) darker means bigger, otherwise darker means used for bigger payloads.  Every region big
+    enough gets its label.
     """
-    codes, colored, has_other = engine_colors(best_idx, engine_names)
-    cmap = ListedColormap([INFEASIBLE] + CATEGORICAL + [OTHER])
+    colors, colored, has_other = config_colors(best_idx, engine_names, sizes)
+    ids = sorted(colors)
+    slot = {cid: k + 1 for k, cid in enumerate(ids)}
+    grid = np.zeros(best_idx.shape, dtype=int)
+    for cid, k in slot.items():
+        grid[best_idx == cid] = k
+    cmap = ListedColormap([matplotlib.colors.to_rgb(INFEASIBLE)] + [colors[c] for c in ids])
     DV, PL = np.meshgrid(dv, pl, indexing='ij')
-    ax.pcolormesh(DV, PL, codes + 1, cmap=cmap, vmin=-0.5, vmax=len(CATEGORICAL) + 1.5,
-                  shading='nearest', rasterized=True)
-
-    # Thin white lines on the cell borders where the configuration changes
-    xe = _cell_edges(dv, log=False)
-    ye = _cell_edges(pl, log=True)
-    segs = []
-    for i, j in np.argwhere(best_idx[1:, :] != best_idx[:-1, :]):
-        segs.append([(xe[i + 1], ye[j]), (xe[i + 1], ye[j + 1])])
-    for i, j in np.argwhere(best_idx[:, 1:] != best_idx[:, :-1]):
-        segs.append([(xe[i], ye[j + 1]), (xe[i + 1], ye[j + 1])])
-    if segs:
-        ax.add_collection(LineCollection(segs, colors='white', linewidths=0.5, alpha=0.8))
+    ax.pcolormesh(DV, PL, grid, cmap=cmap, vmin=-0.5, vmax=len(ids) + 0.5, shading='nearest', rasterized=True)
 
     # Label the largest regions at the cell closest to their centroid
     valid = best_idx >= 0
@@ -147,24 +177,22 @@ def draw_config_map(ax, best_idx, labels, engine_names, pl, dv, title='', label_
     if has_other:
         handles.append(Patch(color=OTHER, label='Other engines'))
     handles.append(Patch(facecolor=INFEASIBLE, edgecolor=AXIS, label='Infeasible'))
-    ax.legend(handles=handles, loc='upper left', bbox_to_anchor=(1.01, 1), fontsize=8, frameon=False)
+    leg = ax.legend(handles=handles, loc='upper left', bbox_to_anchor=(1.01, 1), fontsize=8, frameon=False,
+                    title='Engine\n(lighter shade = fewer engines,\n darker = more)' if sizes is not None
+                    else 'Engine\n(shade = configuration)', title_fontsize=7.5)
+    leg._legend_box.align = 'left'
+    leg.get_title().set_color(INK2)
 
 
-def _cell_edges(centers, log):
-    """Cell boundaries around grid centres (geometric midpoints on a log axis)."""
-    c = np.log(centers) if log else np.asarray(centers, dtype=float)
-    if len(c) == 1:
-        e = np.array([c[0] - 0.5, c[0] + 0.5])
-    else:
-        mid = (c[1:] + c[:-1]) / 2
-        e = np.concatenate(([2 * c[0] - mid[0]], mid, [2 * c[-1] - mid[-1]]))
-    return np.exp(e) if log else e
+def config_size(cfg):
+    """Size of a drop-staging configuration for shading: engines at liftoff, then number of phases."""
+    return cfg.n[0] + 0.01 * len(cfg.n)
 
 
-def plot_config_map(best_idx, labels, engine_names, pl, dv, title, filename):
+def plot_config_map(best_idx, labels, engine_names, pl, dv, title, filename, sizes=None):
     """draw_config_map into its own figure, saved as plots/<filename>."""
     fig, ax = plt.subplots(figsize=(12, 9))
-    draw_config_map(ax, best_idx, labels, engine_names, pl, dv, title)
+    draw_config_map(ax, best_idx, labels, engine_names, pl, dv, title, sizes=sizes)
     fig.tight_layout()
     path = save_fig(fig, filename)
     plt.close(fig)

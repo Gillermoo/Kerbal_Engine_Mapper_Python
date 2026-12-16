@@ -1,6 +1,6 @@
 from Stages.RocketStage import RocketStage
 from Stages import DropStaging
-from plotting import plot_config_map
+from plotting import plot_config_map, config_size
 import numpy as np
 
 
@@ -98,7 +98,8 @@ class DropStagingStage(RocketStage):
         if plot:
             filename = filename or f'{cls.family}_{asl_or_vac}_TWR{TWR_req}.png'
             plot_config_map(idx, [c.label for c in configs], [c.engine.name for c in configs], pl, dv,
-                            f'{cls.family} staging: lightest rocket, {asl_or_vac} @ TWR {TWR_req}', filename)
+                            f'{cls.family} staging: lightest rocket, {asl_or_vac} @ TWR {TWR_req}', filename,
+                            sizes=[config_size(c) for c in configs])
         return best, idx, configs
 
 
