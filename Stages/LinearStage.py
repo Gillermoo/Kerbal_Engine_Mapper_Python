@@ -29,26 +29,23 @@ class LinearStage(RocketStage):
         return best_empty_fraction
 
     @classmethod
-    def optimize_plot(cls, pl_span, dv_span, span, max_eng_quant, asl_or_vac, TWR_req, plot=True, min_type='mass',
-                      filename='Optimal_Rocket_Plot.png'):
+    def solve_grid(cls, pl, dv, max_eng_quant, asl_or_vac, TWR_req):
         """
-        Optimizes a rocket stage for a given sweep of points
+        Solves every engine / engine count on a (dv, pl) grid.
 
-        Plots:
-            Plot of Engine indicies that are labeled for each engine type
+        Returns:
+            all_mtot, all_costs, all_mfs: arrays (len(dv), len(pl), n_options) of total mass (including
+                payload), cost and fuel units; np.inf where an option is infeasible.
+            all_engines, all_quant_engines: engine name and count of each option.
         """
-        pl = np.logspace(np.log10(pl_span[0]), np.log10(pl_span[1]), span)
-        dv = np.linspace(dv_span[0], dv_span[1], span)
-
-        # Group engines by fuel type
-        unique_eng_types = set([eng.fuel_type for eng in cls.engines])
+        # Group engines by fuel type (sorted so option indices are stable between runs)
+        unique_eng_types = sorted(set([eng.fuel_type for eng in cls.engines]))
 
         all_engines = []
         all_quant_engines = []
-        all_mfs = np.empty([span, span, 0])
-
-        all_mtot = np.empty([span, span, 0])
-        all_costs = np.empty([span, span, 0])
+        all_mfs = np.empty([len(dv), len(pl), 0])
+        all_mtot = np.empty([len(dv), len(pl), 0])
+        all_costs = np.empty([len(dv), len(pl), 0])
 
         for eng_type in unique_eng_types:
             dv_array, pl_array, isp, T, eng_mass, eng_cost, eng_name, num_engines, built_in_fuel = \
@@ -57,72 +54,77 @@ class LinearStage(RocketStage):
             best_empty_fraction = cls.get_best_empty_fraction(eng_type, max_eng_quant, num_engines)
 
             # Solve the rocket equation for the total mass of fuel tanks m100
-            # Δv = ISP * g * ln(m0 / m1)
-            # Given:
+            # dv = ISP * g * ln(m0 / m1)
             # m100 = mass_structure + mass_fuel
-            # ms = mass_structure = m100 * empty_fraction
-            # m0  = mass_PL + mass_engines + mass_structure + mass_fuel = mass_PL + mass_engines + m100
-            # m1 = mass_PL + mass_engines + ms = mass_PL + mass_engines + m100 * empty_fraction
-            #                 Δv
-            # exp =  e ^ _____________
-            #              (isp * g)
+            # ms   = mass_structure = m100 * empty_fraction
+            # m0   = mass_PL + mass_engines + m100
+            # m1   = mass_PL + mass_engines + m100 * empty_fraction
             #
-            #          (PL + mass_engine) * (1 - exp)
-            # m100 = _________________________________
-            #             empty_fraction * exp - 1
-
+            # exp  = e ^ (dv / (isp * g))
+            # m100 = (PL + mass_engine) * (1 - exp) / (empty_fraction * exp - 1)
             exp = np.exp(dv_array / (isp * cls.g))
-            # Calculate M100 which is the Structure + fuel
-            m100 = (pl_array + eng_mass) * (1 - exp) / (best_empty_fraction * exp - 1)
+            with np.errstate(divide='ignore', invalid='ignore'):
+                m100 = (pl_array + eng_mass) * (1 - exp) / (best_empty_fraction * exp - 1)
 
-            # Calculate Ms which is the Structure
-            ms = m100 * best_empty_fraction
-            # Calculate Mf which is the mass of fuel
-            mf = m100 - ms
+            ms = m100 * best_empty_fraction          # structure
+            mf = m100 - ms                           # fuel
             fuel_units = mf / cls.fuels.get_fuel_data(eng_type, 'Density')
             costs = ms * cls.tanks.best_cost_per_ton_structure(fuel_units, eng_type) + eng_cost + \
-                    mf * cls.fuels.get_fuel_data(eng_type, 'Cost')
-            # Calculate m_tot which is the Structure + fuel + PL + engine masses
+                mf * cls.fuels.get_fuel_data(eng_type, 'Cost')
             m_tot = m100 + pl_array + eng_mass
-            TWR0 = T / (m_tot * 9.8)
+            TWR0 = T / (m_tot * cls.g)
+
+            infeasible = (m100 <= 0) | (TWR0 < TWR_req) | ~np.isfinite(m100)
+            if eng_type == 'SolidFuel':
+                infeasible |= built_in_fuel < fuel_units
+            m_tot = np.where(infeasible, np.inf, m_tot)
+            costs = np.where(infeasible, np.inf, costs)
 
             all_engines.extend(eng_name)
             all_quant_engines.extend(num_engines)
-
-            m_tot[m100 <= 0] = np.inf
-            costs[m100 <= 0] = np.inf
-
-            m_tot[TWR0 < TWR_req] = np.inf
-            costs[TWR0 < TWR_req] = np.inf
-
-            if eng_type == 'SolidFuel':
-                m_tot[built_in_fuel < fuel_units] = np.inf
-                costs[built_in_fuel < fuel_units] = np.inf
-
             all_mtot = np.concatenate((all_mtot, m_tot), axis=2)
             all_costs = np.concatenate((all_costs, costs), axis=2)
             all_mfs = np.concatenate((all_mfs, fuel_units), axis=2)
 
+        return all_mtot, all_costs, all_mfs, all_engines, all_quant_engines
+
+    @staticmethod
+    def best_index(values):
+        """Index of the minimum along the option axis, -1 where every option is infeasible."""
+        idx = np.argmin(values, axis=2)
+        idx[np.all(np.isinf(values), axis=2)] = -1
+        return idx
+
+    @classmethod
+    def optimize_plot(cls, pl_span, dv_span, span, max_eng_quant, asl_or_vac, TWR_req, plot=True, min_type='mass',
+                      filename='Optimal_Rocket_Plot.png'):
+        """
+        Optimizes a rocket stage for a sweep of payloads (log spaced) and delta-v (linear).
+
+        With plot=True, saves a map of the best engine option for every point to plots/<filename>.
+        With span == 1, returns the optimal stage(s) (pareto set of cost and mass for min_type='cost').
+        """
+        pl = np.logspace(np.log10(pl_span[0]), np.log10(pl_span[1]), span)
+        dv = np.linspace(dv_span[0], dv_span[1], span)
+        all_mtot, all_costs, all_mfs, all_engines, all_quant_engines = \
+            cls.solve_grid(pl, dv, max_eng_quant, asl_or_vac, TWR_req)
+
         if plot:
-            min_mtot = np.min(all_mtot, axis=2)
-            min_costs = np.min(all_costs, axis=2)
-
-            min_mtot_idx = np.argmin(all_mtot, axis=2)
-            min_costs_idx = np.argmin(all_costs, axis=2)
-
-            min_mtot_idx[min_mtot == np.inf] = -1
-            min_costs_idx[min_costs_idx == np.inf] = -1
-
-            if min_type == 'mass':
-                cls.plotDVPLDiagram(min_mtot_idx, all_engines, all_quant_engines, pl, dv, filename, asl_or_vac, TWR_req)
-            else:
-                cls.plotDVPLDiagram(min_costs_idx, all_engines, all_quant_engines, pl, dv, filename, asl_or_vac, TWR_req)
+            values = all_mtot if min_type == 'mass' else all_costs
+            cls.plotDVPLDiagram(cls.best_index(values), all_engines, all_quant_engines, pl, dv, filename,
+                                asl_or_vac, TWR_req, min_type)
 
         elif span == 1:
             if min_type == 'mass':
                 idx = [np.argmin(all_mtot)]
+                if not np.isfinite(all_mtot[0, 0, idx[0]]):
+                    return []
             elif min_type == 'cost':
-                idx = pareto(np.concatenate((all_costs[0, :, :], all_mtot[0, :, :]), axis=0).T, [-1, -1])
+                feasible = np.flatnonzero(np.isfinite(all_mtot[0, 0, :]))
+                if len(feasible) == 0:
+                    return []
+                pts = np.stack((all_costs[0, 0, feasible], all_mtot[0, 0, feasible]), axis=1)
+                idx = feasible[pareto(pts, [-1, -1])]
             else:
                 raise NotImplementedError("Optimization is only implemented for mass or cost")
             stages = [None] * len(idx)
